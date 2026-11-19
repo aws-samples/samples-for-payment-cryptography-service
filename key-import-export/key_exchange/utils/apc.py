@@ -37,22 +37,27 @@ class Apc(object):
         return "CMAC"
 
     @staticmethod
-    def _key_check_value_algorithm_from_key_block(transport_key: str) -> str:
+    def _key_check_value_algorithm_from_key_block(key_block: str) -> str:
         """
-        Resolves the KeyCheckValueAlgorithm from a payShield/TR-31 key block
-        header instead of a declared algorithm: ANSI_X9_24 for TDES keys, CMAC
+        Resolves the KeyCheckValueAlgorithm from the header of a TR-31 key block
+        instead of a declared algorithm: ANSI_X9_24 for TDES keys, CMAC
         otherwise.
 
-        Used by the ECDH flow, where the transport key's own algorithm must not
-        be conflated with the AES ECDH-derived KEK used to wrap it. ECDH always
-        uses a key-block LMK (variant LMK is rejected up front), so the transport
-        key is always an 'S1'-scheme TR-31 key block. The algorithm indicator is
-        the single character following the scheme byte, block-version byte and
-        the 4-char length field (e.g. "S1" + "0096" + "E2" + "T"...), where
-        T=TDES, A=AES, D=single DES.
+        Used by the ECDH flow, where the imported key's own algorithm must not
+        be conflated with the AES ECDH-derived KEK used to wrap it. The block
+        passed in is the TR-31 key block that APC imports. The TR-31 header is
+        16 characters: version (1), block length (4), key usage (2), algorithm
+        (1), mode of use (1), key version (2), exportability (1), number of
+        optional blocks (2), reserved (2). The algorithm indicator is therefore
+        at offset 7 (e.g. "B" + "0096" + "M0" + "T" + "C" ...), where T=TDES,
+        A=AES, D=single DES.
         """
         try:
-            algorithm_char = transport_key[8].upper()
+            # A TR-31 block starts with its version character (A, B, C or D).
+            # Anything else (for example a key ARN) is not parseable here.
+            if key_block[0].upper() not in "ABCD":
+                return "CMAC"
+            algorithm_char = key_block[7].upper()
         except (IndexError, TypeError):
             # Fall back to CMAC if the header cannot be parsed.
             return "CMAC"
@@ -326,17 +331,14 @@ class Apc(object):
         hash_algorithm: KeyDerivationHashAlgorithm,
         shared_info,
         key_to_import,
-        transport_key_block: str,
     ):
         response = self.apc_client.import_key(
             Enabled=True,
-            # KCV algorithm is derived from the transport key's own TR-31 key
-            # block header (T=TDES -> ANSI_X9_24, else CMAC), NOT from the AES
+            # KCV algorithm is derived from the header of the TR-31 key block
+            # being imported (T=TDES -> ANSI_X9_24, else CMAC), NOT from the AES
             # ECDH-derived KEK used to wrap it. This keeps the KCV correct for a
             # TDES transport key without affecting the wrap key-block version.
-            KeyCheckValueAlgorithm=self._key_check_value_algorithm_from_key_block(
-                transport_key_block
-            ),
+            KeyCheckValueAlgorithm=self._key_check_value_algorithm_from_key_block(key_to_import),
             KeyMaterial={
                 "DiffieHellmanTr31KeyBlock": {
                     "CertificateAuthorityPublicKeyIdentifier": ca_certificate_trusted,
