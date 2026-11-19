@@ -28,7 +28,7 @@ def _get_command_line_args():
     parser = phases.new_parser(
         description=(
             "Exchange a symmetric key from a KDH (HSM) to a KRD (AWS Payment "
-            "Cryptography) using TR-34 (2-pass). Run the whole flow end to end "
+            "Cryptography) using TR-34 (TR-34-2012 non-CMS two-pass, the 'Diebold' format). Run the whole flow end to end "
             "(--mode full), or split it into get-params (APC), export (HSM), "
             "and import (APC) so the HSM and APC can run in separate "
             "environments."
@@ -219,10 +219,15 @@ def main():
     krd_config = config["krd"][krd]
 
     key_usage = SymmetricKeyUsage.KBPK
+    # TDES_3KEY because TR-34 key blocks carry 3DES keys.
     key_algorithm = SymmetricKeyAlgorithm.TDES_3KEY
 
+    # The KDH CA, KDH and KRD keys use RSA_2048, the minimum size accepted, which
+    # keeps HSM key generation time and payload size small.
     kdh_ca_algorithm = RsaKeyAlgorithm.RSA_2048
     kdh_algorithm = RsaKeyAlgorithm.RSA_2048
+    # RSA_4096 is not a free choice: it must match the algorithm of the CA that
+    # APC returns, since it is reused as the key algorithm when trusting that CA.
     krd_ca_algorithm = RsaKeyAlgorithm.RSA_4096
     krd_algorithm = RsaKeyAlgorithm.RSA_2048
 

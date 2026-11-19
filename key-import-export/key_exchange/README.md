@@ -34,7 +34,7 @@ python3 import_export_tr34.py --kdh <Options: "futurex | payshield"> --krd <Opti
 
 ### Running the phases in separate environments (split HSM / APC)
 
-`import_export_tr34.py` also supports `--mode` to split the exchange so the HSM and AWS Payment Cryptography (APC) can run in separate environments, exchanging a JSON state file. TR-34 touches APC at both ends (each side generates its own certificate and trusts the other's CA), so it splits into the same three phases as RSA:
+`import_export_tr34.py` (TR-34-2012 non-CMS two-pass, the "Diebold" format) also supports `--mode` to split the exchange so the HSM and AWS Payment Cryptography (APC) can run in separate environments, exchanging a JSON state file. TR-34 touches APC at both ends (each side generates its own certificate and trusts the other's CA), so it splits into the same three phases as RSA:
 
 | Mode | Runs in | Reads | Writes | What it does |
 |---|---|---|---|---|
@@ -60,7 +60,7 @@ python3 import_export_tr34.py --kdh payshield --krd apc --mode full
 ```
 
 Notes:
-* On payShield, the KDH's private key from certificate generation is a live key object, not a serializable token, so KDH key generation and the TR-34 payload build must happen in the same `export` phase (they already do). Futurex uses a key handle string instead, which is JSON-safe either way.
+* The KDH signing key pair and certificate are generated during `export` and used immediately to build the TR-34 payload. Only the certificate chain is written to the interim file, not the private key. On payShield the private key is an LMK-encrypted hex string that is usable only on the originating HSM.
 * The import token from `get-params` is time-limited by APC. Run `export` and `import` before it expires.
 * Treat the interim files as sensitive: they contain the import token and the TR-34 wrapped key payload.
 
