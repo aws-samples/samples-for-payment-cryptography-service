@@ -19,7 +19,7 @@ from key_exchange.utils.enums import (
     SymmetricKeyAlgorithm,
     SymmetricKeyUsage,
 )
-from key_exchange.utils.serialization import certificate_from_pem, certificate_to_pem
+from key_exchange.utils.serialization import certificate_from_base64, certificate_to_base64
 
 FLOW = "ecdh"
 DEFAULT_PARAMS_FILE = phases.default_params_file(FLOW)
@@ -98,8 +98,8 @@ def phase_get_params(krd, krd_config, krd_algorithm, krd_ca_algorithm):
         "krd_algorithm": krd_algorithm.name,
         "krd_ca_algorithm": krd_ca_algorithm.name,
         "krd_private_key": krd_private_key,
-        "krd_certificate_pem": certificate_to_pem(krd_certificate),
-        "krd_ca_certificate_pem": certificate_to_pem(krd_ca_certificate),
+        "krd_certificate": certificate_to_base64(krd_certificate),
+        "krd_ca_certificate": certificate_to_base64(krd_ca_certificate),
     }
 
 
@@ -123,8 +123,8 @@ def phase_export(
     """
     kdh_host = _get_kdh_host(kdh, kdh_config)
 
-    krd_certificate = certificate_from_pem(params_state["krd_certificate_pem"])
-    krd_ca_certificate = certificate_from_pem(params_state["krd_ca_certificate_pem"])
+    krd_certificate = certificate_from_base64(params_state["krd_certificate"])
+    krd_ca_certificate = certificate_from_base64(params_state["krd_ca_certificate"])
     # Reconstruct by enum member NAME (not value); some enum values in
     # utils/enums.py do not equal their member name.
     krd_ca_algorithm = EccKeyAlgorithm[params_state["krd_ca_algorithm"]]
@@ -191,8 +191,8 @@ def phase_export(
     export_state["kdh"] = kdh
     export_state["kdh_algorithm"] = kdh_algorithm.name
     export_state["kdh_ca_algorithm"] = kdh_ca_algorithm.name
-    export_state["kdh_certificate_pem"] = certificate_to_pem(kdh_certificate)
-    export_state["kdh_ca_certificate_pem"] = certificate_to_pem(kdh_ca_certificate)
+    export_state["kdh_certificate"] = certificate_to_base64(kdh_certificate)
+    export_state["kdh_ca_certificate"] = certificate_to_base64(kdh_ca_certificate)
     export_state["derive_key_algorithm"] = derive_key_algorithm.name
     export_state["key_derivation_function"] = key_derivation_function.name
     export_state["hash_algorithm"] = hash_algorithm.name
@@ -211,8 +211,8 @@ def phase_import(krd, krd_config, export_state):
     krd_host = _get_krd_host(krd, krd_config)
 
     krd_private_key = export_state["krd_private_key"]
-    kdh_certificate = certificate_from_pem(export_state["kdh_certificate_pem"])
-    kdh_ca_certificate = certificate_from_pem(export_state["kdh_ca_certificate_pem"])
+    kdh_certificate = certificate_from_base64(export_state["kdh_certificate"])
+    kdh_ca_certificate = certificate_from_base64(export_state["kdh_ca_certificate"])
     kdh_ca_algorithm = EccKeyAlgorithm[export_state["kdh_ca_algorithm"]]
     derive_key_algorithm = SymmetricKeyAlgorithm[export_state["derive_key_algorithm"]]
     key_derivation_function = KeyDerivationFunction[export_state["key_derivation_function"]]

@@ -1,8 +1,5 @@
-import base64
-
 import boto3
-from cryptography import x509
-from cryptography.hazmat.primitives import serialization
+
 
 from key_exchange.utils.enums import (
     AsymmetricKeyAlgorithm,
@@ -14,6 +11,7 @@ from key_exchange.utils.enums import (
     SymmetricKeyAlgorithm,
     SymmetricKeyUsage,
 )
+from key_exchange.utils.serialization import certificate_from_base64, certificate_to_base64
 
 
 class Apc(object):
@@ -157,8 +155,8 @@ class Apc(object):
             certificate_base64 = get_public_key_certificate_response["KeyCertificate"]
             ca_certificate_base64 = get_public_key_certificate_response["KeyCertificateChain"]
 
-        certificate = x509.load_pem_x509_certificate(base64.b64decode(certificate_base64))
-        ca_certificate = x509.load_pem_x509_certificate(base64.b64decode(ca_certificate_base64))
+        certificate = certificate_from_base64(certificate_base64)
+        ca_certificate = certificate_from_base64(ca_certificate_base64)
 
         # ImportToken/ExportToken points to the service side private key
         return ca_certificate, private_key_token, certificate
@@ -179,9 +177,7 @@ class Apc(object):
                         },
                         "KeyUsage": "TR31_S0_ASYMMETRIC_KEY_FOR_DIGITAL_SIGNATURE",
                     },
-                    "PublicKeyCertificate": base64.b64encode(
-                        ca_certificate.public_bytes(encoding=serialization.Encoding.PEM)
-                    ).decode("UTF-8"),
+                    "PublicKeyCertificate": certificate_to_base64(ca_certificate),
                 }
             },
         )
@@ -197,9 +193,7 @@ class Apc(object):
         nonce,
         key_algorithm: SymmetricKeyAlgorithm,
     ):
-        kdh_certificate_base64 = base64.b64encode(
-            kdh_certificate.public_bytes(encoding=serialization.Encoding.PEM)
-        ).decode("UTF-8")
+        kdh_certificate_base64 = certificate_to_base64(kdh_certificate)
 
         key_material = {
             "Tr34KeyBlock": {
@@ -347,9 +341,7 @@ class Apc(object):
                     "KeyDerivationFunction": key_derivation_function.name,
                     "KeyDerivationHashAlgorithm": hash_algorithm.name,
                     "PrivateKeyIdentifier": private_key,
-                    "PublicKeyCertificate": base64.b64encode(
-                        public_key_certificate.public_bytes(encoding=serialization.Encoding.PEM)
-                    ).decode("UTF-8"),
+                    "PublicKeyCertificate": certificate_to_base64(public_key_certificate),
                     "WrappedKeyBlock": key_to_import,
                 }
             },
@@ -378,9 +370,7 @@ class Apc(object):
                     "KeyDerivationFunction": key_derivation_function.name,
                     "KeyDerivationHashAlgorithm": hash_algorithm.name,
                     "PrivateKeyIdentifier": private_key,
-                    "PublicKeyCertificate": base64.b64encode(
-                        public_key_certificate.public_bytes(encoding=serialization.Encoding.PEM)
-                    ).decode("UTF-8"),
+                    "PublicKeyCertificate": certificate_to_base64(public_key_certificate),
                 }
             },
         )

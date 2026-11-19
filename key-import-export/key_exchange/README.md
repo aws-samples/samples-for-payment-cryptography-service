@@ -252,7 +252,7 @@ python3 import_export_rsa.py --kdh payshield --krd apc --mode full
 
 Notes:
 * The `input_config.json` still supplies the HSM connection and transport key details on the HSM side, and the APC region on the APC side. Populate each environment's config with the parts it needs.
-* The interim JSON files carry the `key_algorithm`, `apc_key_usage`, and `apc_key_modes_of_use` metadata forward, so those only need to be set once (before the `get-params` phase). x509 certificates are carried as PEM text inside the JSON.
+* The interim JSON files carry the `key_algorithm`, `apc_key_usage`, and `apc_key_modes_of_use` metadata forward, so those only need to be set once (before the `get-params` phase). x509 certificates are carried inside the JSON as base64 of the PEM text (the same encoding APC uses). Interim files written with raw PEM text are still accepted when loaded.
 * The import token from `get-params` is time-limited by APC. Run the `export` and `import` phases before it expires (otherwise re-run `get-params`).
 * Treat the interim files as sensitive: they contain the import token and the wrapped key cryptogram. Transfer them over a secure channel and delete them once the import succeeds.
 
@@ -268,8 +268,8 @@ Notes:
     "apc_key_usage": "TR31_K0_KEY_ENCRYPTION_KEY",
     "apc_key_modes_of_use": { "Encrypt": true, "Decrypt": true, "Wrap": true, "Unwrap": true },
     "import_token": "import-token-...",
-    "krd_certificate_pem": "-----BEGIN CERTIFICATE-----\n...",
-    "krd_ca_certificate_pem": "-----BEGIN CERTIFICATE-----\n..."
+    "krd_certificate": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t...",
+    "krd_ca_certificate": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t..."
 }
 ```
 

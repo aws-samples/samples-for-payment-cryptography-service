@@ -21,8 +21,8 @@ from key_exchange.utils.enums import (
     SymmetricKeyUsage,
 )
 from key_exchange.utils.serialization import (
-    certificate_from_pem,
-    certificate_to_pem,
+    certificate_from_base64,
+    certificate_to_base64,
 )
 
 FLOW = "rsa"
@@ -108,8 +108,8 @@ def phase_get_params(krd, krd_config, key_algorithm, apc_key_usage, apc_key_mode
         "apc_key_usage": apc_key_usage,
         "apc_key_modes_of_use": apc_key_modes_of_use,
         "import_token": import_token,
-        "krd_certificate_pem": certificate_to_pem(krd_certificate),
-        "krd_ca_certificate_pem": certificate_to_pem(krd_ca_certificate),
+        "krd_certificate": certificate_to_base64(krd_certificate),
+        "krd_ca_certificate": certificate_to_base64(krd_ca_certificate),
     }
 
 
@@ -120,8 +120,8 @@ def phase_export(kdh, kdh_config, params_state, key_algorithm, wrapping_spec):
     """
     kdh_host = _get_kdh_host(kdh, kdh_config)
 
-    krd_certificate = certificate_from_pem(params_state["krd_certificate_pem"])
-    krd_ca_certificate = certificate_from_pem(params_state["krd_ca_certificate_pem"])
+    krd_certificate = certificate_from_base64(params_state["krd_certificate"])
+    krd_ca_certificate = certificate_from_base64(params_state["krd_ca_certificate"])
     krd_wrapping_key_algorithm = RsaKeyAlgorithm[params_state["krd_wrapping_key_algorithm"]]
 
     # Coarse usage used only for HSM-side key generation (when the transport key
