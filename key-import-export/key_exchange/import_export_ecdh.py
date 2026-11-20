@@ -5,6 +5,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import json
+import secrets
 
 from key_exchange.hsm.futurex.futurex_hsm import FuturexHsm
 from key_exchange.hsm.payshield.payshield_hsm import PayshieldHsm
@@ -22,6 +23,18 @@ from key_exchange.utils.enums import (
 from key_exchange.utils.serialization import certificate_from_base64, certificate_to_base64
 
 FLOW = "ecdh"
+# SharedInformation: even-length hex, 2-2048 chars, no 00 byte (APC rule).
+# 16 bytes -> 32 uppercase hex chars keeps the payShield IG length field at 2 digits.
+SHARED_INFO_BYTES = 16
+
+
+def generate_shared_info():
+    while True:
+        value = secrets.token_bytes(SHARED_INFO_BYTES)
+        if b"\x00" not in value:
+            return value.hex().upper()
+
+
 DEFAULT_PARAMS_FILE = phases.default_params_file(FLOW)
 DEFAULT_EXPORT_FILE = phases.default_export_file(FLOW)
 
@@ -270,7 +283,6 @@ def main():
     derive_key_algorithm = SymmetricKeyAlgorithm.AES_256
     key_derivation_function = KeyDerivationFunction.NIST_SP800
     hash_algorithm = KeyDerivationHashAlgorithm.SHA_256
-    shared_info = "0123456789"
 
     if mode == phases.MODE_GET_PARAMS:
         output_file = args.output_file or DEFAULT_PARAMS_FILE
@@ -294,7 +306,7 @@ def main():
             derive_key_algorithm,
             key_derivation_function,
             hash_algorithm,
-            shared_info,
+            generate_shared_info(),
         )
         phases.save_state(output_file, state)
         print("\nWrote ECDH export output to : {}".format(output_file))
@@ -318,7 +330,7 @@ def main():
             derive_key_algorithm,
             key_derivation_function,
             hash_algorithm,
-            shared_info,
+            generate_shared_info(),
         )
         phase_import(krd, krd_config, export_state)
 
