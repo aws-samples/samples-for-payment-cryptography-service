@@ -60,7 +60,7 @@ python3 import_export_tr34.py --kdh payshield --krd apc --mode full
 ```
 
 Notes:
-* The KDH signing key pair and certificate are generated during `export` and used immediately to build the TR-34 payload. Only the certificate chain is written to the interim file, not the private key. On payShield the private key is an LMK-encrypted hex string that is usable only on the originating HSM.
+* The KDH signing key pair and certificate are generated during `export` and used immediately to build the TR-34 payload. Only the certificate chain is written to the interim file, not the private key. On payShield the private key is an LMK-encrypted hex string.
 * The import token from `get-params` is time-limited by APC. Run `export` and `import` before it expires.
 * Treat the interim files as sensitive: they contain the import token and the TR-34 wrapped key payload.
 

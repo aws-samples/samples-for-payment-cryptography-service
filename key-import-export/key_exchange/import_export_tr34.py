@@ -222,8 +222,7 @@ def main():
     # TDES_3KEY because TR-34 key blocks carry 3DES keys.
     key_algorithm = SymmetricKeyAlgorithm.TDES_3KEY
 
-    # The KDH CA, KDH and KRD keys use RSA_2048, the minimum size accepted, which
-    # keeps HSM key generation time and payload size small.
+    # The KDH CA, KDH and KRD keys use RSA_2048. This is a free choice.
     kdh_ca_algorithm = RsaKeyAlgorithm.RSA_2048
     kdh_algorithm = RsaKeyAlgorithm.RSA_2048
     # RSA_4096 is not a free choice: it must match the algorithm of the CA that
