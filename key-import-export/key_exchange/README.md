@@ -151,6 +151,7 @@ python3 import_export_ecdh.py --kdh payshield --krd apc --mode full
 ```
 
 Notes:
+* `shared_info` is a random 16-byte value (32 uppercase hex characters, no `00` byte) generated once per export. The TR-34 nonce is a random 8-byte value generated per export.
 * The derivation parameters (`shared_info`, key derivation function, hash algorithm, derived key algorithm) are carried in the interim JSON so both sides derive the identical KEK; do not edit these files by hand.
 * `--kdh apc` is supported (APC acting as its own KDH); in that case both the `get-params`/`export` phases and the `import` phase run against APC, but the split still works the same way.
 * payShield with `variant_lmk: true` does not support ECDH; the script exits with an error in that case regardless of mode.
