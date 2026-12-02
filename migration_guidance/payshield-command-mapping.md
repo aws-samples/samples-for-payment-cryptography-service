@@ -7,6 +7,8 @@ This document maps Thales payShield HSM commands to their equivalent AWS Payment
 - **N/A** — Not applicable (managed by the service or not needed)
 - **\*** — Keys migrated from payShield with mode of use `N` must be re-moded first. See [Keys with mode of use N](#keys-with-mode-of-use-n-migrated-from-payshield).
 
+Notes that apply to several commands are collected under [Notes and Clarifications](#notes-and-clarifications).
+
 ---
 
 ## Key Management
@@ -25,14 +27,14 @@ This document maps Thales payShield HSM commands to their equivalent AWS Payment
 
 | Supported | Description | Sub-Command | APC Equivalent | APC Sub-Command | Notes | Docs |
 |-----------|-------------|-------------|----------------|-----------------|-------|------|
-| Y | Import a key protected using TR-31/X9.143 wrapping scheme | Keytype S (TR-31/X9.143) | Import Key | KeyMaterial=Tr31KeyBlock | | [Link](https://docs.aws.amazon.com/payment-cryptography/latest/userguide/keys-import.html#keys-import-tr31) |
+| Y | Import a key protected using TR-31/X9.143 wrapping scheme | Keytype S (TR-31/X9.143) | Import Key | KeyMaterial=Tr31KeyBlock | A payShield key block is wrapped under the LMK and can't be imported as is. See [Key blocks and wrapping keys](#key-blocks-and-wrapping-keys). | [Link](https://docs.aws.amazon.com/payment-cryptography/latest/userguide/keys-import.html#keys-import-tr31) |
 | Y | Import a key wrapped by symmetric key | | | | | |
 
 ### Key Export (A8)
 
 | Supported | Description | Sub-Command | APC Equivalent | APC Sub-Command | Notes | Docs |
 |-----------|-------------|-------------|----------------|-----------------|-------|------|
-| Y | Export a key protected using TR-31/X9.143 wrapping scheme | Keytype S (TR-31/X9.143) | Export Key | KeyMaterial=Tr31KeyBlock | | |
+| Y | Export a key protected using TR-31/X9.143 wrapping scheme | Keytype S (TR-31/X9.143) | Export Key | KeyMaterial=Tr31KeyBlock | Export under a KEK that AWS Payment Cryptography holds. See [Key blocks and wrapping keys](#key-blocks-and-wrapping-keys). | |
 | Y | Export a key wrapped by symmetric key | | | | | |
 
 ### Unsupported Key Commands (AE, AG, AK, AM)
@@ -74,7 +76,7 @@ This document maps Thales payShield HSM commands to their equivalent AWS Payment
 | Y | Encrypt a clear pin | BA | Translate Pin | WrappedKeyMaterial=DiffieHellmanSymmetricKey | To maintain PCI compliance, the service does not take in clear pins. End-to-end protection can be achieved using ECDH. | [ECDH Flows](https://github.com/aws-samples/samples-for-payment-cryptography-service/tree/main/python_sdk_example/ecdh_flows) |
 | N/A | Rewrap pin under a new main key | BG | Translate Pin | | The service does not use main keys for pin protection. PEK are used and can be rotated using translate pin. | |
 | Y | Generate a BDK | BI | Create Key | | | |
-| Y | Generate IBM3624 pin offset | BK | Generate Pin Data | | | |
+| Y | Generate IBM3624 pin offset | BK | Generate Pin Data | | See [IBM 3624 PIN offset commands](#ibm-3624-pin-offset-commands) for validation data and decimalization table limits. | |
 
 ### Temporary Keys and Main Key Rotation (BS, BW)
 
@@ -275,7 +277,7 @@ Notes:
 
 | Supported | Description | Command | APC Equivalent | Notes |
 |-----------|-------------|---------|----------------|-------|
-| Y | Verify pin using IBM3624 offset | DA | Verify Pin Data | PIN verification key (V1) needs mode of use C or V.[\*](#keys-with-mode-of-use-n-migrated-from-payshield) |
+| Y | Verify pin using IBM3624 offset | DA | Verify Pin Data | PIN verification key (V1) needs mode of use C or V.[\*](#keys-with-mode-of-use-n-migrated-from-payshield) See [IBM 3624 PIN offset commands](#ibm-3624-pin-offset-commands). |
 
 ### Verify PIN — ABA/Visa PVV (DC)
 
@@ -287,7 +289,7 @@ Notes:
 
 | Supported | Description | Command | APC Equivalent | Notes |
 |-----------|-------------|---------|----------------|-------|
-| Y | Generate IBM3624 offset for an encrypted pin | DE | Generate Pin Data | PIN verification key (V1) needs mode of use C or G.[\*](#keys-with-mode-of-use-n-migrated-from-payshield) |
+| Y | Generate IBM3624 offset for an encrypted pin | DE | Generate Pin Data | PIN verification key (V1) needs mode of use C or G.[\*](#keys-with-mode-of-use-n-migrated-from-payshield) See [IBM 3624 PIN offset commands](#ibm-3624-pin-offset-commands). |
 | Y | Generate ABA/Visa PVV value for an encrypted pin | DG | Generate Pin Data | PIN verification key (V2) needs mode of use C or G.[\*](#keys-with-mode-of-use-n-migrated-from-payshield) |
 
 ### Legacy BDK Import/Export (DW, DY)
@@ -316,9 +318,9 @@ Notes:
 
 | Supported | Description | Command | APC Equivalent | Notes |
 |-----------|-------------|---------|----------------|-------|
-| Y | Verify Pin using IBM3624 offset | EA | Verify Pin Data with IBM Offset Option | PIN verification key (V1) needs mode of use C or V.[\*](#keys-with-mode-of-use-n-migrated-from-payshield) |
+| Y | Verify Pin using IBM3624 offset | EA | Verify Pin Data with IBM Offset Option | PIN verification key (V1) needs mode of use C or V.[\*](#keys-with-mode-of-use-n-migrated-from-payshield) See [IBM 3624 PIN offset commands](#ibm-3624-pin-offset-commands). |
 | Y | Verify Pin using ABA/Visa PVV | EC | VerifyPinData | PIN verification key (V2) needs mode of use C or V.[\*](#keys-with-mode-of-use-n-migrated-from-payshield) |
-| Y | Generate Random Pin and output IBM3624 offset | EE | Generate Pin Data | PIN verification key (V1) needs mode of use C or G.[\*](#keys-with-mode-of-use-n-migrated-from-payshield) |
+| Y | Generate Random Pin and output IBM3624 offset | EE | Generate Pin Data | PIN verification key (V1) needs mode of use C or G.[\*](#keys-with-mode-of-use-n-migrated-from-payshield) See [IBM 3624 PIN offset commands](#ibm-3624-pin-offset-commands). |
 
 ---
 
@@ -380,7 +382,7 @@ Notes:
 | Supported | Description | Command | APC Equivalent | Notes |
 |-----------|-------------|---------|----------------|-------|
 | N/A | Hash Data | GM | | Hash functions can be performed outside an HSM. |
-| Y | General Record Verify pin using IBM3624 | GO | VerifyPin | Input can be DUKPT protected pin. |
+| Y | General Record Verify pin using IBM3624 | GO | VerifyPin | Input can be DUKPT protected pin. See [IBM 3624 PIN offset commands](#ibm-3624-pin-offset-commands). |
 | Y | General Record Verify pin using ABA/Visa PVV | GQ | VerifyPin | Input can be DUKPT protected pin. |
 
 ### DUKPT MAC (GW)
@@ -428,7 +430,7 @@ Notes:
 | Y | Generate Random Pin | JA | GeneratePinData | All pins in the service are protected by a PEK and not a MFK which should not be used for protecting pins. |
 | N/A | Translate pin to protection under MFK | JC | translatePinData | No pins are protected by MFK. Pins are always protected by pin keys (PEK). TranslatePin can be used to translate to a local pin key. |
 | N/A | Translate pin to protection under MFK | JE | TranslatePinData | Same as JC. |
-| N/A | Translate pin from MFK protection to ZPK | JG | TranslatePinData | Same as JC. |
+| N/A | Translate pin from MFK protection to ZPK | JG | TranslatePinData | Same as JC. PIN blocks already stored under the LMK must be translated on the payShield first. See [PIN blocks stored under the LMK](#pin-blocks-stored-under-the-lmk). |
 | N/A | Get Current Health Status | JK | N/A | The service manages HSM health. |
 
 
@@ -679,3 +681,68 @@ Notes:
 | N/A | WQ | |
 | N/A | WW | |
 | N/A | WY | |
+
+---
+
+## Notes and Clarifications
+
+These notes apply to several commands. Rows in the tables above link here where they're relevant.
+
+### Key blocks and wrapping keys
+
+A payShield key block is the key wrapped under the HSM's LMK. The LMK never leaves the HSM, so AWS Payment Cryptography can't import these blocks as they are. To move a key:
+
+1. Import a key encryption key (KEK) into AWS Payment Cryptography, using TR-34 (B8 on the payShield) or ECDH. See the [key exchange samples](../key-import-export/key_exchange) and the [ECDH import sample](../key-import-export/ecdh/import_app/import_raw_key_ecdh.py).
+2. Export the working key from the payShield as a TR-31 key block wrapped under that KEK. Use A8, or LW with Transport Format 05 for HMAC keys.
+3. Import the block with `ImportKey` and `KeyMaterial=Tr31KeyBlock`, using the KEK as the wrapping key.
+
+Things to check:
+
+- **Remove the leading `R`.** The payShield puts `R` in front of a TR-31 key block as its key scheme tag. It isn't part of the TR-31 block. For example, `RB0080C0TN00S0000...` is the TR-31 block `B0080C0TN00S0000...`.
+- **The KEK must already be in the service.** A block wrapped under the LMK, or under a KEK that AWS Payment Cryptography doesn't hold, can't be imported.
+- **Fix attributes the service doesn't accept.** A payShield allows some attributes, such as mode of use `N`, that the service accepts but many operations refuse. See [Keys with mode of use N](#keys-with-mode-of-use-n-migrated-from-payshield).
+- **Update where your application stores keys.** Replace stored payShield key blocks with a reference to the AWS Payment Cryptography key (its ARN or alias).
+
+### PIN blocks stored under the LMK
+
+Some applications store PIN blocks encrypted under the LMK. Because the LMK can't be exported, AWS Payment Cryptography can never decrypt these blocks. Translate each stored block on the payShield before you cut over:
+
+1. Create a PIN encryption key (PEK, key usage P0) on the payShield with A0, export it with B8 as a TR-34 key block, and import it into AWS Payment Cryptography. Compare the key check values to confirm both sides hold the same key.
+2. Run JG (translate PIN from LMK to ZPK) on each stored PIN block, with the shared PEK as the destination ZPK. Store the translated block in place of the old one.
+3. Use `TranslatePinData` or `VerifyPinData` with the shared PEK from then on.
+
+PINs that are never stored need no migration. Stored IBM 3624 offsets and Visa PVVs aren't PIN blocks. They keep working if the PVK is imported into the service with the same key value.
+
+### IBM 3624 PIN offset commands
+
+These notes apply to BK, DA, DE, EA, EE and GO.
+
+**PIN validation data.** A payShield treats PIN validation data as 16 hex characters, so letters can appear anywhere. AWS Payment Cryptography takes 4 to 16 digits (`PinValidationData`) and one separate pad character, `0-9A-F` (`PinValidationDataPadCharacter`), that it appends to reach 16 characters. A payShield value therefore works only if it is at least 4 digits followed by zero or more copies of one pad letter:
+
+| 16-character validation data | Works in the service | How it maps |
+|------------------------------|----------------------|-------------|
+| `1234567890123456` | Yes | Digits `1234567890123456`, pad character `F` |
+| `123456789012345F` | Yes | Digits `123456789012345`, pad character `F` |
+| `1234DDDDDDDDDDDD` | Yes | Digits `1234`, pad character `D` |
+| `1234ABCDABCDABCD` | No | The pad letters differ |
+| `12DD345678901234` | No | A digit follows a letter |
+| `0123456789ABCDEF` | No | Letters in the middle |
+| `123DDDDDDDDDDDDD` | No | Fewer than 4 digits |
+
+An offset depends on the validation data it was generated with, so you can't change the validation data for cards that already have offsets.
+
+**Decimalization table.** The service accepts only a clear table of exactly 16 decimal digits. A payShield also accepts tables in other forms, and the service has no LMK or HSM user storage to resolve them. Convert them to the clear 16 digits before you call the service:
+
+| Form on the payShield | What to do |
+|-----------------------|------------|
+| 16 decimal digits | Use as is |
+| 16 hex characters, not all decimal (encrypted under a variant LMK) | Decrypt on the payShield |
+| `L` + 32 hex (encrypted under an AES key block LMK) | Decrypt on the payShield |
+| `K` + 3 hex (clear table in HSM user storage) | Look up the table on the payShield |
+| `LK` + 3 hex (encrypted table in HSM user storage) | Decrypt and look up on the payShield |
+
+**PIN verification key.** AWS Payment Cryptography has no single-length DES keys. Use `TDES_2KEY` or `TDES_3KEY`. If your PVKs are single-length DES, contact AWS for guidance.
+
+### Comparing results with a payShield
+
+Keys created independently on a payShield and in AWS Payment Cryptography give different CVVs, PVVs, offsets and MACs for the same input. To compare results, import the same key value into both.
