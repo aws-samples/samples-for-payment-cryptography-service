@@ -715,7 +715,7 @@ PINs that are never stored need no migration. Stored IBM 3624 offsets and Visa P
 
 ### IBM 3624 PIN offset commands
 
-These notes apply to BK, DA, DE, EA, EE and GO.
+These notes apply to BK, DA, DE, EA, EE and GO. The offset support in AWS Payment Cryptography covers the vast majority of customer use cases. The points below are the limits to check before you migrate.
 
 **PIN validation data.** A payShield treats PIN validation data as 16 hex characters, so letters can appear anywhere. AWS Payment Cryptography takes 4 to 16 digits (`PinValidationData`) and one separate pad character, `0-9A-F` (`PinValidationDataPadCharacter`), that it appends to reach 16 characters. A payShield value therefore works only if it is at least 4 digits followed by zero or more copies of one pad letter:
 
@@ -731,15 +731,17 @@ These notes apply to BK, DA, DE, EA, EE and GO.
 
 An offset depends on the validation data it was generated with, so you can't change the validation data for cards that already have offsets.
 
-**Decimalization table.** The service accepts only a clear table of exactly 16 decimal digits. A payShield also accepts tables in other forms, and the service has no LMK or HSM user storage to resolve them. Convert them to the clear 16 digits before you call the service:
+**Decimalization table.** The service accepts only a clear table of exactly 16 decimal digits. Customers typically keep a clear copy of the table offline, so use that copy. A payShield also accepts the table in other forms, and the service has no LMK or HSM user storage to resolve them:
 
-| Form on the payShield | What to do |
-|-----------------------|------------|
-| 16 decimal digits | Use as is |
-| 16 hex characters, not all decimal (encrypted under a variant LMK) | Decrypt on the payShield |
-| `L` + 32 hex (encrypted under an AES key block LMK) | Decrypt on the payShield |
-| `K` + 3 hex (clear table in HSM user storage) | Look up the table on the payShield |
-| `LK` + 3 hex (encrypted table in HSM user storage) | Decrypt and look up on the payShield |
+| Form on the payShield | Accepted by the service |
+|-----------------------|-------------------------|
+| 16 decimal digits | Yes |
+| 16 hex characters, not all decimal (encrypted under a variant LMK) | No |
+| `L` + 32 hex (encrypted under an AES key block LMK) | No |
+| `K` + 3 hex (clear table in HSM user storage) | No |
+| `LK` + 3 hex (encrypted table in HSM user storage) | No |
+
+For the forms the service doesn't accept, send the clear table you keep offline. If you don't have access to the underlying table, contact AWS for guidance on how to unblock.
 
 **PIN verification key.** AWS Payment Cryptography has no single-length DES keys. Use `TDES_2KEY` or `TDES_3KEY`. If your PVKs are single-length DES, contact AWS for guidance.
 
