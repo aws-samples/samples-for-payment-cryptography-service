@@ -741,7 +741,7 @@ An offset depends on the validation data it was generated with, so you can't cha
 | `K` + 3 hex (clear table in HSM user storage) | No |
 | `LK` + 3 hex (encrypted table in HSM user storage) | No |
 
-For the forms the service doesn't accept, send the clear table you keep offline. If you don't have access to the underlying table, contact AWS for guidance on how to unblock.
+A payShield can't export an encrypted decimalization table, so you can't recover the clear table from the HSM. For the forms the service doesn't accept, send the clear table you keep offline. If you don't have access to the underlying table, contact AWS for guidance on how to unblock.
 
 **PIN verification key.** AWS Payment Cryptography has no single-length DES keys. Use `TDES_2KEY` or `TDES_3KEY`. If your PVKs are single-length DES, contact AWS for guidance.
 
