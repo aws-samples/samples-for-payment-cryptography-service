@@ -1,5 +1,9 @@
 [
   {
+    "ParameterKey": "Direction",
+    "ParameterValue": "Import"
+  },
+  {
     "ParameterKey": "BucketSuffix",
     "ParameterValue": "20260430"
   },

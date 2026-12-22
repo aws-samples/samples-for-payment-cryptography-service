@@ -2,15 +2,35 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: 'AWS Payment Cryptography Physical Key Exchange - Customer Prerequisites' 
  
 Parameters: 
+ Direction:
+   Type: String
+   Description: >
+     Which half of the key exchange you are preparing for. Import has printed key components
+     shipped to AWS key custodians and imported into AWS Payment Cryptography; the origin of the
+     paper key components is typically your partner's systems.
+     Export takes a key that already exists in AWS Payment Cryptography and has it printed as
+     components for the recipient you specify to AWS; it needs only the bucket, which AWS Payment
+     Cryptography reads the exported key block from and writes your export template to.
+   AllowedValues:
+     - Import
+     - Export
  BucketSuffix: 
    Type: String 
    Description: Random suffix for S3 bucket name (use 8 hex characters) 
    AllowedPattern: '[a-f0-9]{8}' 
    ConstraintDescription: Must be 8 hexadecimal characters 
+ ExportKeyARN:
+   Type: String
+   Default: ''
+   Description: >
+     Export only. ARN of the AWS Payment Cryptography key you want printed as components. Returned as the KeyARN
+     output so it can be quoted alongside the bucket name when you raise your request.
  KeyAlgorithm:
    Type: String
-   Description: Key algorithm type for the transport key
+   Default: ''
+   Description: Import only. Key algorithm type for the transport key.
    AllowedValues:
+     - ''
      - TDES_2KEY
      - TDES_3KEY
      - AES_128
@@ -18,27 +38,39 @@ Parameters:
      - AES_256
  KeyUsage:
    Type: String
-   Description: Key usage type for the transport key
+   Default: ''
+   Description: Import only. Key usage type for the transport key.
    AllowedValues:
+     - ''
      - TR31_K0_KEY_ENCRYPTION_KEY
      - TR31_B0_BASE_DERIVATION_KEY
      - TR31_K1_KEY_BLOCK_PROTECTION_KEY
  Exportable:
    Type: String
-   Description: Whether the transport key is exportable or not
+   Default: ''
+   Description: Import only. Whether the transport key is exportable or not.
    AllowedValues:
+     - ''
      - "true"
      - "false"
  KeyModesOfUse:
     Type: String
+    Default: ''
     Description: >
-      JSON string for transport key KeyModesOfUse configuration. This should be valid for the given KeyUsage.
+      Import only. JSON string for transport key KeyModesOfUse configuration. This should be valid for the given KeyUsage.
       Example: {"Encrypt":true,"Decrypt":true,"Wrap":true,"Unwrap":true,"Generate":false,"Verify":false,"DeriveKey":false,"NoRestrictions":false}
 
+Conditions:
+ IsImport: !Equals [!Ref Direction, Import]
+ IsExport: !Equals [!Ref Direction, Export]
+
 Resources: 
- # Create ECC_NIST_P521 Key Pair 
+ # Create ECC_NIST_P521 Key Pair (Import only: an export mints its own per-request pair from the
+ # template AWS Payment Cryptography vends you)
+ 
  PaymentCryptographyKeyPair: 
    Type: AWS::PaymentCryptography::Key 
+   Condition: IsImport
    Properties: 
      Exportable: true
      DeriveKeyUsage: TR31_K1_KEY_BLOCK_PROTECTION_KEY 
@@ -82,21 +114,38 @@ Resources:
      PolicyDocument: 
        Version: '2012-10-17' 
        Statement: 
-         - Sid: AllowPaymentCryptographyAccountReadWrite 
-           Effect: Allow 
+         # On Export the conditions admit AWS Payment Cryptography only while it is acting on this
+         # account's own key. Without them anyone who learned this bucket's name could have their
+         # own key exchange written into it, since the service principal is the same for every
+         # customer. Import is unconditioned: an import's access is not attributed to a specific
+         # key the way an export's is, so there is no aws:SourceArn value for the policy to match.
+         - Sid: AllowPaymentCryptographyAccountReadWrite
+           Effect: Allow
            Principal:
              Service: payment-cryptography.amazonaws.com
-           Action: 
-             - s3:GetObject 
-             - s3:GetObjectVersion 
-             - s3:PutObject 
-           Resource: !Sub '${KeyExchangeBucket.Arn}/*' 
-         - Sid: AllowPaymentCryptographyAccountListBucket 
-           Effect: Allow 
-           Principal: 
+           Action:
+             - s3:GetObject
+             - s3:GetObjectVersion
+             - s3:PutObject
+           Resource: !Sub '${KeyExchangeBucket.Arn}/*'
+           Condition: !If
+             - IsExport
+             - StringEquals:
+                 'aws:SourceAccount': !Ref 'AWS::AccountId'
+                 'aws:SourceArn': !Ref ExportKeyARN
+             - !Ref 'AWS::NoValue'
+         - Sid: AllowPaymentCryptographyAccountListBucket
+           Effect: Allow
+           Principal:
              Service: payment-cryptography.amazonaws.com
-           Action: s3:ListBucket 
+           Action: s3:ListBucket
            Resource: !GetAtt KeyExchangeBucket.Arn
+           Condition: !If
+             - IsExport
+             - StringEquals:
+                 'aws:SourceAccount': !Ref 'AWS::AccountId'
+                 'aws:SourceArn': !Ref ExportKeyARN
+             - !Ref 'AWS::NoValue'
          - Sid: DenyInsecureTransport
            Effect: Deny
            Principal: '*'
@@ -111,6 +160,7 @@ Resources:
  # Lambda Execution Role 
  KeyExchangeInputsUploaderRole: 
    Type: AWS::IAM::Role 
+   Condition: IsImport
    Properties: 
      AssumeRolePolicyDocument: 
        Version: '2012-10-17' 
@@ -139,6 +189,7 @@ Resources:
  # Lambda Function to Get Certificate and Upload the inputs to S3 
  KeyExchangeInputsUploaderFunction: 
    Type: AWS::Lambda::Function 
+   Condition: IsImport
    Properties: 
      FunctionName: !Sub '${AWS::StackName}-key-exchange-inputs-uploader' 
      Runtime: python3.12 
@@ -230,6 +281,7 @@ Resources:
  # Custom Resource to trigger Lambda 
  KeyExchangeInputsUploader: 
    Type: Custom::KeyExchangeInputsUploader 
+   Condition: IsImport
    DependsOn: 
      - KeyExchangeBucketPolicy 
    Properties: 
@@ -245,8 +297,13 @@ Resources:
  
 Outputs: 
  KeyARN: 
-   Description: ARN of the created Payment Cryptgraphy key pair 
-   Value: !GetAtt PaymentCryptographyKeyPair.KeyIdentifier 
+   Description: >
+     Import: ARN of the created Payment Cryptography key pair. Export: the key you asked to have
+     printed as components, echoed back so it can be quoted with the bucket name.
+   Value: !If
+     - IsExport
+     - !Ref ExportKeyARN
+     - !GetAtt PaymentCryptographyKeyPair.KeyIdentifier 
    Export: 
      Name: !Sub '${AWS::StackName}-KeyARN' 
   
@@ -264,10 +321,12 @@ Outputs:
   
  KeyExchangeInputS3Location: 
    Description: S3 location of the key exchange inputs
+   Condition: IsImport
    Value: !GetAtt KeyExchangeInputsUploader.S3Location 
   
  KeyExchangeInputObjectKey: 
    Description: S3 object key for the key exchange inputs 
+   Condition: IsImport
    Value: !GetAtt KeyExchangeInputsUploader.ObjectKey 
   
  CompletionStatus: 

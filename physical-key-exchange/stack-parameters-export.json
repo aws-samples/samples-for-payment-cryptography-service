@@ -1,0 +1,14 @@
+[
+  {
+    "ParameterKey": "Direction",
+    "ParameterValue": "Export"
+  },
+  {
+    "ParameterKey": "BucketSuffix",
+    "ParameterValue": "20260430"
+  },
+  {
+    "ParameterKey": "ExportKeyARN",
+    "ParameterValue": "<REPLACE WITH THE ARN OF THE KEY YOU WANT PRINTED>"
+  }
+]
