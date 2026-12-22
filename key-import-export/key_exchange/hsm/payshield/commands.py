@@ -1,4 +1,5 @@
 import binascii
+import secrets
 import socket
 import sys
 from collections import namedtuple
@@ -90,7 +91,6 @@ GK_OAEP_HASH = {
 }
 
 THALES_HEADER = "0000"
-RANDOM_NONCE = "ABCDABCDABCDABCD"
 
 Tr34Payload = namedtuple(
     "Tr34Payload", ["Tr34EnvelopeData", "Tr34SignatureData", "Tr34AuthData", "RandomNonce", "Kcv"]
@@ -176,10 +176,11 @@ class PayshieldCommands:
     def b8_command(
         self, kdh_cred_id_der, krd_cred_id_der, kdh_private_key, krd_public_key, wrapped_key
     ):
+        random_nonce = secrets.token_hex(8).upper()
         kdh_credential = "<" + kdh_cred_id_der + ">"
         krd_public_key = "<" + krd_public_key + ">"
         krd_credential_input = "<" + krd_cred_id_der + ">"
-        nonce_input = "<" + RANDOM_NONCE + ">"
+        nonce_input = "<" + random_nonce + ">"
         tr34_version = "0"
         nonce_length = format(len(self._build_command(nonce_input)), "X").zfill(2)
 
@@ -195,7 +196,7 @@ class PayshieldCommands:
         )
 
         result = self._send_receive(command)
-        tr34_payload = self._decode_b8(bytes(result))
+        tr34_payload = self._decode_b8(bytes(result), random_nonce)
         return tr34_payload
 
     def ig_command(
@@ -374,7 +375,7 @@ class PayshieldCommands:
             print("Error Response Received : {}".format(response_to_decode_str[str_pointer:]))
             sys.exit(1)
 
-    def _decode_b8(self, response_to_decode: bytes):
+    def _decode_b8(self, response_to_decode: bytes, random_nonce: str):
         response_to_decode_str, msg_len, str_pointer = self._common_parser(response_to_decode)
 
         if response_to_decode_str[str_pointer : str_pointer + 2] == "00":
@@ -445,7 +446,7 @@ class PayshieldCommands:
                 Tr34EnvelopeData=envelope_data,
                 Tr34SignatureData=signature_data,
                 Tr34AuthData=tr34_auth_data,
-                RandomNonce=RANDOM_NONCE,
+                RandomNonce=random_nonce,
                 Kcv=kcv,
             )
         else:

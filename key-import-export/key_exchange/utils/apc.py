@@ -1,8 +1,5 @@
-import base64
-
 import boto3
-from cryptography import x509
-from cryptography.hazmat.primitives import serialization
+
 
 from key_exchange.utils.enums import (
     AsymmetricKeyAlgorithm,
@@ -14,6 +11,7 @@ from key_exchange.utils.enums import (
     SymmetricKeyAlgorithm,
     SymmetricKeyUsage,
 )
+from key_exchange.utils.serialization import certificate_from_base64, certificate_to_base64
 
 
 class Apc(object):
@@ -22,6 +20,46 @@ class Apc(object):
         # default credential chain (env vars, default profile, instance role).
         session = boto3.Session(profile_name=config.get("profile") or None)
         self.apc_client = session.client("payment-cryptography", region_name=config["region"])
+
+    @staticmethod
+    def _key_check_value_algorithm(key_algorithm: SymmetricKeyAlgorithm) -> str:
+        """
+        Resolves the KeyCheckValueAlgorithm for the transferred key: ANSI_X9_24
+        for TDES keys, CMAC otherwise. Mirrors the reference pattern in
+        key-import-export/rsa/import_app/import_raw_key_rsa.py (TDES -> ANSI_X9_24,
+        AES -> CMAC). See:
+        https://docs.aws.amazon.com/payment-cryptography/latest/APIReference/API_ImportKey.html
+        """
+        if key_algorithm.name.startswith("TDES"):
+            return "ANSI_X9_24"
+        return "CMAC"
+
+    @staticmethod
+    def _key_check_value_algorithm_from_key_block(key_block: str) -> str:
+        """
+        Resolves the KeyCheckValueAlgorithm from the header of a TR-31 key block
+        instead of a declared algorithm: ANSI_X9_24 for TDES keys, CMAC
+        otherwise.
+
+        Used by the ECDH flow, where the imported key's own algorithm must not
+        be conflated with the AES ECDH-derived KEK used to wrap it. The block
+        passed in is the TR-31 key block that APC imports. The TR-31 header is
+        16 characters: version (1), block length (4), key usage (2), algorithm
+        (1), mode of use (1), key version (2), exportability (1), number of
+        optional blocks (2), reserved (2). The algorithm indicator is therefore
+        at offset 7 (e.g. "B" + "0096" + "M0" + "T" + "C" ...), where T=TDES,
+        A=AES, D=single DES.
+        """
+        try:
+            # A TR-31 block starts with its version character (A, B, C or D).
+            # Anything else (for example a key ARN) is not parseable here.
+            if key_block[0].upper() not in "ABCD":
+                return "CMAC"
+            algorithm_char = key_block[7].upper()
+        except (IndexError, TypeError):
+            # Fall back to CMAC if the header cannot be parsed.
+            return "CMAC"
+        return "ANSI_X9_24" if algorithm_char == "T" else "CMAC"
 
     def create_symmetric_key(
         self, key_algorithm: SymmetricKeyAlgorithm, key_usage: SymmetricKeyUsage
@@ -117,8 +155,8 @@ class Apc(object):
             certificate_base64 = get_public_key_certificate_response["KeyCertificate"]
             ca_certificate_base64 = get_public_key_certificate_response["KeyCertificateChain"]
 
-        certificate = x509.load_pem_x509_certificate(base64.b64decode(certificate_base64))
-        ca_certificate = x509.load_pem_x509_certificate(base64.b64decode(ca_certificate_base64))
+        certificate = certificate_from_base64(certificate_base64)
+        ca_certificate = certificate_from_base64(ca_certificate_base64)
 
         # ImportToken/ExportToken points to the service side private key
         return ca_certificate, private_key_token, certificate
@@ -139,9 +177,7 @@ class Apc(object):
                         },
                         "KeyUsage": "TR31_S0_ASYMMETRIC_KEY_FOR_DIGITAL_SIGNATURE",
                     },
-                    "PublicKeyCertificate": base64.b64encode(
-                        ca_certificate.public_bytes(encoding=serialization.Encoding.PEM)
-                    ).decode("UTF-8"),
+                    "PublicKeyCertificate": certificate_to_base64(ca_certificate),
                 }
             },
         )
@@ -155,10 +191,9 @@ class Apc(object):
         kdh_ca_certificate_trusted,
         tr34_payload,
         nonce,
+        key_algorithm: SymmetricKeyAlgorithm,
     ):
-        kdh_certificate_base64 = base64.b64encode(
-            kdh_certificate.public_bytes(encoding=serialization.Encoding.PEM)
-        ).decode("UTF-8")
+        kdh_certificate_base64 = certificate_to_base64(kdh_certificate)
 
         key_material = {
             "Tr34KeyBlock": {
@@ -171,10 +206,14 @@ class Apc(object):
             }
         }
 
-        response = self.apc_client.import_key(Enabled=True, KeyMaterial=key_material)
+        response = self.apc_client.import_key(
+            Enabled=True,
+            KeyCheckValueAlgorithm=self._key_check_value_algorithm(key_algorithm),
+            KeyMaterial=key_material,
+        )
         return response["Key"]["KeyArn"], response["Key"]["KeyCheckValue"]
 
-    def import_symmetric_key_using_tr31(self, key_to_import, kek):
+    def import_symmetric_key_using_tr31(self, key_to_import, kek, key_algorithm: SymmetricKeyAlgorithm):
         key_material = {
             "Tr31KeyBlock": {
                 "WrappingKeyIdentifier": kek,
@@ -182,7 +221,11 @@ class Apc(object):
             }
         }
 
-        response = self.apc_client.import_key(Enabled=True, KeyMaterial=key_material)
+        response = self.apc_client.import_key(
+            Enabled=True,
+            KeyCheckValueAlgorithm=self._key_check_value_algorithm(key_algorithm),
+            KeyMaterial=key_material,
+        )
         return response["Key"]["KeyArn"], response["Key"]["KeyCheckValue"]
 
     # Default APC KeyUsage and KeyModesOfUse for each coarse SymmetricKeyUsage.
@@ -265,7 +308,11 @@ class Apc(object):
             }
         }
 
-        response = self.apc_client.import_key(Enabled=True, KeyMaterial=key_material)
+        response = self.apc_client.import_key(
+            Enabled=True,
+            KeyCheckValueAlgorithm=self._key_check_value_algorithm(key_algorithm),
+            KeyMaterial=key_material,
+        )
         return response["Key"]["KeyArn"], response["Key"]["KeyCheckValue"]
 
     def import_symmetric_key_using_ecdh(
@@ -281,7 +328,11 @@ class Apc(object):
     ):
         response = self.apc_client.import_key(
             Enabled=True,
-            KeyCheckValueAlgorithm="CMAC",
+            # KCV algorithm is derived from the header of the TR-31 key block
+            # being imported (T=TDES -> ANSI_X9_24, else CMAC), NOT from the AES
+            # ECDH-derived KEK used to wrap it. This keeps the KCV correct for a
+            # TDES transport key without affecting the wrap key-block version.
+            KeyCheckValueAlgorithm=self._key_check_value_algorithm_from_key_block(key_to_import),
             KeyMaterial={
                 "DiffieHellmanTr31KeyBlock": {
                     "CertificateAuthorityPublicKeyIdentifier": ca_certificate_trusted,
@@ -290,9 +341,7 @@ class Apc(object):
                     "KeyDerivationFunction": key_derivation_function.name,
                     "KeyDerivationHashAlgorithm": hash_algorithm.name,
                     "PrivateKeyIdentifier": private_key,
-                    "PublicKeyCertificate": base64.b64encode(
-                        public_key_certificate.public_bytes(encoding=serialization.Encoding.PEM)
-                    ).decode("UTF-8"),
+                    "PublicKeyCertificate": certificate_to_base64(public_key_certificate),
                     "WrappedKeyBlock": key_to_import,
                 }
             },
@@ -321,9 +370,7 @@ class Apc(object):
                     "KeyDerivationFunction": key_derivation_function.name,
                     "KeyDerivationHashAlgorithm": hash_algorithm.name,
                     "PrivateKeyIdentifier": private_key,
-                    "PublicKeyCertificate": base64.b64encode(
-                        public_key_certificate.public_bytes(encoding=serialization.Encoding.PEM)
-                    ).decode("UTF-8"),
+                    "PublicKeyCertificate": certificate_to_base64(public_key_certificate),
                 }
             },
         )
