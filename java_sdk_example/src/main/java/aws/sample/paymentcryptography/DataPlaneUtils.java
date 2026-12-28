@@ -114,7 +114,7 @@ public class DataPlaneUtils {
                                 .build();
 
                 if (outDukptDerivationType != null) {
-                        dupktAttributes
+                        dupktAttributes = dupktAttributes
                         .toBuilder()
                         .dukptKeyDerivationType(outDukptDerivationType)
                         .build();
