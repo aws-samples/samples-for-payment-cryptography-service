@@ -85,7 +85,7 @@ public class MACService {
         return macGenerateResponse;
     }
 
-    public VerifyMacResponse getMacVerification(String macKeyArn, String mac) {
+    public VerifyMacResponse getMacVerification(String macKeyArn, String text, String mac) {
         MacAttributes macAttributes = MacAttributes
                 .builder()
                 .algorithm(MacAlgorithm.ISO9797_ALGORITHM3)
@@ -96,7 +96,7 @@ public class MACService {
                 .keyIdentifier(macKeyArn)
                 .verificationAttributes(macAttributes)
                 .mac(mac)
-                .messageData(mac)
+                .messageData(Hex.encodeHexString(text.getBytes()))
                 .build();
         VerifyMacResponse macVerificationResponse = DataPlaneUtils.getDataPlaneClient().verifyMac(verifyMacRequest);
         return macVerificationResponse;
